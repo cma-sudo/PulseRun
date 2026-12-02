@@ -11,6 +11,23 @@ private let appBundlePath = "/Applications/PulseRun.app"
 private let launchAgentLabel = "io.github.cmasudo.pulserun"
 private let companionPrefKey = "selectedCompanion"
 private let showPercentPrefKey = "showPercentInBar"
+private let paceProfilePrefKey = "animationPaceProfile"
+
+enum PaceProfile: String, CaseIterable, Identifiable {
+    case calm = "Calm"
+    case normal = "Normal"
+    case brisk = "Fast"
+
+    var id: String { rawValue }
+
+    var intervalMultiplier: Double {
+        switch self {
+        case .calm:   return 1.35
+        case .normal: return 1.00
+        case .brisk:  return 0.70
+        }
+    }
+}
 
 // MARK: - Dark Minimalist Cockpit Palette
 
@@ -62,16 +79,100 @@ final class CompanionSprites {
 
     private var cache: [CompanionKind: [NSImage]] = [:]
     private var sleepCache: [CompanionKind: NSImage] = [:]
-    private var sigilPalettes: [[NSImage]] = []
+
+    struct RGBA {
+        let r: CGFloat
+        let g: CGFloat
+        let b: CGFloat
+        let a: CGFloat
+
+        func lerped(to other: RGBA, t: CGFloat) -> RGBA {
+            let k = max(0, min(1, t))
+            return RGBA(
+                r: r + (other.r - r) * k,
+                g: g + (other.g - g) * k,
+                b: b + (other.b - b) * k,
+                a: a + (other.a - a) * k
+            )
+        }
+
+        var cgColor: CGColor {
+            NSColor(red: r, green: g, blue: b, alpha: a).cgColor
+        }
+    }
+
+    struct SigilPalette {
+        let glow: RGBA
+        let core: RGBA
+        let crown: RGBA
+
+        func lerped(to other: SigilPalette, t: CGFloat) -> SigilPalette {
+            SigilPalette(
+                glow: glow.lerped(to: other.glow, t: t),
+                core: core.lerped(to: other.core, t: t),
+                crown: crown.lerped(to: other.crown, t: t)
+            )
+        }
+
+        static let eras: [SigilPalette] = [
+            // 0: Lunar silver
+            SigilPalette(
+                glow:  RGBA(r: 0.76, g: 0.84, b: 0.96, a: 0.68),
+                core:  RGBA(r: 0.96, g: 0.97, b: 1.00, a: 1.00),
+                crown: RGBA(r: 0.86, g: 0.91, b: 0.99, a: 1.00)
+            ),
+            // 1: Abyssal cyan
+            SigilPalette(
+                glow:  RGBA(r: 0.24, g: 0.80, b: 0.94, a: 0.84),
+                core:  RGBA(r: 0.88, g: 0.98, b: 1.00, a: 1.00),
+                crown: RGBA(r: 0.34, g: 0.88, b: 0.98, a: 1.00)
+            ),
+            // 2: Warm luminous gold
+            SigilPalette(
+                glow:  RGBA(r: 0.94, g: 0.74, b: 0.30, a: 0.86),
+                core:  RGBA(r: 1.00, g: 0.96, b: 0.86, a: 1.00),
+                crown: RGBA(r: 0.97, g: 0.80, b: 0.36, a: 1.00)
+            ),
+            // 3: Emerald & gilded crown
+            SigilPalette(
+                glow:  RGBA(r: 0.18, g: 0.78, b: 0.54, a: 0.84),
+                core:  RGBA(r: 0.88, g: 0.99, b: 0.93, a: 1.00),
+                crown: RGBA(r: 0.95, g: 0.78, b: 0.36, a: 1.00)
+            ),
+            // 4: Amethyst twilight
+            SigilPalette(
+                glow:  RGBA(r: 0.68, g: 0.42, b: 0.96, a: 0.84),
+                core:  RGBA(r: 0.95, g: 0.92, b: 1.00, a: 1.00),
+                crown: RGBA(r: 0.82, g: 0.58, b: 1.00, a: 1.00)
+            )
+        ]
+
+        static let crimsonPeak = SigilPalette(
+            glow:  RGBA(r: 0.95, g: 0.14, b: 0.22, a: 0.92),
+            core:  RGBA(r: 1.00, g: 0.91, b: 0.92, a: 1.00),
+            crown: RGBA(r: 0.98, g: 0.24, b: 0.30, a: 1.00)
+        )
+
+        static func blended(colorPhase: Double, cpuPercent: Double) -> SigilPalette {
+            let count = eras.count
+            let wrapped = colorPhase.truncatingRemainder(dividingBy: Double(count))
+            let positive = wrapped < 0 ? wrapped + Double(count) : wrapped
+            let idxA = Int(floor(positive)) % count
+            let idxB = (idxA + 1) % count
+            let rawT = positive - floor(positive)
+            let smoothT = CGFloat(0.5 - 0.5 * cos(rawT * .pi))
+            let base = eras[idxA].lerped(to: eras[idxB], t: smoothT)
+
+            let heat = CGFloat(max(0.0, min(1.0, (cpuPercent - 55.0) / 30.0)))
+            return heat > 0.001 ? base.lerped(to: crimsonPeak, t: heat) : base
+        }
+    }
 
     private init() {
         for kind in CompanionKind.allCases {
             if kind == .sleepToken {
-                sigilPalettes = (0..<5).map { paletteIdx in
-                    (0..<48).map { renderSleepTokenFrame(phase: Double($0) / 48.0, paletteIndex: paletteIdx) }
-                }
-                cache[kind] = sigilPalettes[0]
-                sleepCache[kind] = sigilPalettes[0][36]
+                cache[kind] = []
+                sleepCache[kind] = renderSleepTokenFrame(phase: 0.75, colorPhase: 0.0, cpuPercent: 0)
             } else {
                 let frameCount = kind.isBand ? 24 : 8
                 cache[kind] = (0..<frameCount).map { renderFrame(kind: kind, phase: Double($0) / Double(frameCount), sleeping: false) }
@@ -80,56 +181,31 @@ final class CompanionSprites {
         }
     }
 
-    func frames(for kind: CompanionKind, cpuPercent: Double = 0, cycleIndex: Int = 0) -> [NSImage] {
-        if kind == .sleepToken, sigilPalettes.count == 5 {
-            if cpuPercent >= 70 { return sigilPalettes[4] }
-            return sigilPalettes[cycleIndex % sigilPalettes.count]
-        }
-        return cache[kind] ?? []
+    func frames(for kind: CompanionKind) -> [NSImage] {
+        cache[kind] ?? []
     }
 
-    private func renderSleepTokenFrame(phase: Double, paletteIndex: Int) -> NSImage {
+    func renderSleepTokenFrame(phase: Double, colorPhase: Double, cpuPercent: Double) -> NSImage {
+        let palette = SigilPalette.blended(colorPhase: colorPhase, cpuPercent: cpuPercent)
         let img = NSImage(size: NSSize(width: 26, height: 20), flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setAllowsAntialiasing(true)
             ctx.setShouldAntialias(true)
-            Self.drawSleepTokenSigil(ctx: ctx, phase: phase, paletteIndex: paletteIndex)
+            Self.drawSleepTokenSigil(ctx: ctx, phase: phase, palette: palette)
             return true
         }
         img.isTemplate = false
         return img
     }
 
-    static func drawSleepTokenSigil(ctx: CGContext, phase: Double, paletteIndex: Int) {
+    static func drawSleepTokenSigil(ctx: CGContext, phase: Double, palette: SigilPalette) {
         let cx: CGFloat = 13.0
         let archCenterY: CGFloat = 10.6
         let archR: CGFloat = 2.65
 
-        let glowColor: CGColor
-        let coreColor: CGColor
-        let crownAccent: CGColor
-        switch paletteIndex % 5 {
-        case 0: // Lunar silver
-            glowColor = NSColor(red: 0.78, green: 0.85, blue: 0.96, alpha: 0.65).cgColor
-            coreColor = NSColor(red: 0.96, green: 0.97, blue: 1.00, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.88, green: 0.92, blue: 0.99, alpha: 1.0).cgColor
-        case 1: // Abyssal cyan
-            glowColor = NSColor(red: 0.28, green: 0.80, blue: 0.92, alpha: 0.82).cgColor
-            coreColor = NSColor(red: 0.88, green: 0.98, blue: 1.00, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.36, green: 0.88, blue: 0.98, alpha: 1.0).cgColor
-        case 2: // Warm gold
-            glowColor = NSColor(red: 0.92, green: 0.74, blue: 0.32, alpha: 0.85).cgColor
-            coreColor = NSColor(red: 1.00, green: 0.96, blue: 0.86, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.96, green: 0.80, blue: 0.38, alpha: 1.0).cgColor
-        case 3: // Emerald & gold
-            glowColor = NSColor(red: 0.20, green: 0.78, blue: 0.54, alpha: 0.82).cgColor
-            coreColor = NSColor(red: 0.88, green: 0.99, blue: 0.93, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.94, green: 0.78, blue: 0.36, alpha: 1.0).cgColor
-        default: // Ritual crimson
-            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.22, alpha: 0.90).cgColor
-            coreColor = NSColor(red: 1.00, green: 0.92, blue: 0.93, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.96, green: 0.24, blue: 0.30, alpha: 1.0).cgColor
-        }
+        let glowColor = palette.glow.cgColor
+        let coreColor = palette.core.cgColor
+        let crownAccent = palette.crown.cgColor
 
         func seg(_ start: Double, _ end: Double) -> CGFloat {
             if phase <= start { return 0 }
@@ -303,7 +379,7 @@ final class CompanionSprites {
                 Self.drawKlek(ctx: ctx, phase: phase, sleeping: sleeping)
                 ctx.restoreGState()
             case .sleepToken:
-                Self.drawSleepTokenSigil(ctx: ctx, phase: phase, paletteIndex: 0)
+                Self.drawSleepTokenSigil(ctx: ctx, phase: phase, palette: .eras[0])
             case .cat:
                 Self.drawCat(ctx: ctx, phase: phase, sleeping: sleeping)
             case .dog:
@@ -1047,6 +1123,12 @@ final class PulseStore: ObservableObject {
             onVisualSettingsChanged?()
         }
     }
+    @Published var paceProfile: PaceProfile {
+        didSet {
+            UserDefaults.standard.set(paceProfile.rawValue, forKey: paceProfilePrefKey)
+            onVisualSettingsChanged?()
+        }
+    }
     @Published var launchAtLogin: Bool = false
     @Published var isPopoverOpen: Bool = false
 
@@ -1064,6 +1146,8 @@ final class PulseStore: ObservableObject {
         let savedKind = UserDefaults.standard.string(forKey: companionPrefKey) ?? CompanionKind.duo.rawValue
         self.companion = CompanionKind(rawValue: savedKind) ?? .duo
         self.showPercentInBar = UserDefaults.standard.bool(forKey: showPercentPrefKey)
+        let savedPace = UserDefaults.standard.string(forKey: paceProfilePrefKey) ?? PaceProfile.normal.rawValue
+        self.paceProfile = PaceProfile(rawValue: savedPace) ?? .normal
         self.launchAtLogin = FileManager.default.fileExists(atPath: launchAgentURL.path)
         self.chipName = sampler.chipName
 
@@ -1377,11 +1461,24 @@ struct PulsePopoverView: View {
         let classicKinds: [CompanionKind] = [.cat, .dog, .runner, .car]
 
         return VStack(alignment: .leading, spacing: 6) {
-            Text("COMPANION")
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundColor(CockpitTheme.inkSecondary)
-                .tracking(1.2)
-                .padding(.horizontal, 2)
+            HStack {
+                Text("COMPANION")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(CockpitTheme.inkSecondary)
+                    .tracking(1.2)
+                Spacer()
+                HStack(spacing: 2) {
+                    ForEach(PaceProfile.allCases) { profile in
+                        pacePill(profile)
+                    }
+                }
+                .padding(2)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(CockpitTheme.surface)
+                )
+            }
+            .padding(.horizontal, 2)
 
             VStack(spacing: 4) {
                 HStack(spacing: 4) {
@@ -1405,6 +1502,24 @@ struct PulsePopoverView: View {
                     )
             )
         }
+    }
+
+    private func pacePill(_ profile: PaceProfile) -> some View {
+        let active = store.paceProfile == profile
+        return Button {
+            store.paceProfile = profile
+        } label: {
+            Text(profile.rawValue)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundColor(active ? CockpitTheme.bg : CockpitTheme.inkSecondary)
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(active ? CockpitTheme.inkPrimary : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private func companionPill(_ kind: CompanionKind, accent: Bool) -> some View {
@@ -1519,11 +1634,25 @@ struct PulsePopoverView: View {
             Button {
                 store.showPercentInBar.toggle()
             } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: store.showPercentInBar ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11))
                         .foregroundColor(store.showPercentInBar ? CockpitTheme.inkPrimary : CockpitTheme.inkSecondary)
-                    Text("Show % in bar")
+                    Text("Show %")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(CockpitTheme.inkSecondary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                store.toggleLaunchAtLogin()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: store.launchAtLogin ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 11))
+                        .foregroundColor(store.launchAtLogin ? CockpitTheme.inkPrimary : CockpitTheme.inkSecondary)
+                    Text("At Login")
                         .font(.system(size: 10.5))
                         .foregroundColor(CockpitTheme.inkSecondary)
                 }
@@ -1587,7 +1716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var store: PulseStore!
     private var animTimer: Timer?
     private var frameIndex = 0
-    private var cycleIndex = 0
+    private var sigilColorPhase: Double = 0.0
     private var globalClickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -1623,26 +1752,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func currentFrameInterval() -> TimeInterval {
-        let cpu = store.cpuPercent
+        let cpu = max(0.0, min(100.0, store.cpuPercent))
+        let norm = pow(cpu / 100.0, 0.72)
+        let mult = store.paceProfile.intervalMultiplier
+
         if store.companion == .sleepToken {
-            if cpu < 5.0  { return 0.140 }
-            if cpu < 18.0 { return 0.105 }
-            if cpu < 40.0 { return 0.075 }
-            if cpu < 70.0 { return 0.052 }
-            return 0.036
+            let base = 0.145 - norm * 0.115
+            return max(0.022, base * mult)
         }
         if store.companion.isBand {
-            if cpu < 3.5 { return 0.14 }
-            if cpu < 15.0 { return 0.068 }
-            if cpu < 35.0 { return 0.048 }
-            if cpu < 65.0 { return 0.036 }
-            return 0.028
+            let base = 0.130 - norm * 0.104
+            return max(0.020, base * mult)
         }
-        if cpu < 3.5 { return 0.90 }
-        if cpu < 15.0 { return 0.28 }
-        if cpu < 35.0 { return 0.16 }
-        if cpu < 65.0 { return 0.10 }
-        return 0.065
+        if cpu < 3.5 {
+            return 0.90
+        }
+        let base = 0.300 - norm * 0.240
+        return max(0.045, base * mult)
     }
 
     private func scheduleNextFrame() {
@@ -1650,13 +1776,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let interval = currentFrameInterval()
         animTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             guard let self = self else { return }
-            let count = max(1, CompanionSprites.shared.frames(for: self.store.companion, cpuPercent: self.store.cpuPercent, cycleIndex: self.cycleIndex).count)
-            let next = self.frameIndex + 1
-            if next >= count {
-                self.frameIndex = 0
-                self.cycleIndex = (self.cycleIndex + 1) % 5
+            if self.store.companion == .sleepToken {
+                self.frameIndex = (self.frameIndex + 1) % 48
+                self.sigilColorPhase = (self.sigilColorPhase + 0.0095).truncatingRemainder(dividingBy: Double(CompanionSprites.SigilPalette.eras.count))
             } else {
-                self.frameIndex = next
+                let count = max(1, CompanionSprites.shared.frames(for: self.store.companion).count)
+                self.frameIndex = (self.frameIndex + 1) % count
             }
             self.renderStatusFrame()
             self.scheduleNextFrame()
@@ -1670,8 +1795,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         if sleeping {
             button.image = sprites.sleepFrame(for: store.companion)
+        } else if store.companion == .sleepToken {
+            let phase = Double(frameIndex % 48) / 48.0
+            button.image = sprites.renderSleepTokenFrame(phase: phase, colorPhase: sigilColorPhase, cpuPercent: store.cpuPercent)
         } else {
-            let frames = sprites.frames(for: store.companion, cpuPercent: store.cpuPercent, cycleIndex: cycleIndex)
+            let frames = sprites.frames(for: store.companion)
             if !frames.isEmpty {
                 button.image = frames[frameIndex % frames.count]
             }
