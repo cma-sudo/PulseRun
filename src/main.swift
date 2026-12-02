@@ -91,7 +91,7 @@ final class CompanionSprites {
     }
 
     private func renderSleepTokenFrame(phase: Double, intensity: Double) -> NSImage {
-        let img = NSImage(size: NSSize(width: 24, height: 20), flipped: false) { _ in
+        let img = NSImage(size: NSSize(width: 26, height: 20), flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setAllowsAntialiasing(true)
             ctx.setShouldAntialias(true)
@@ -104,77 +104,112 @@ final class CompanionSprites {
 
     static func drawSleepTokenSigil(ctx: CGContext, phase: Double, intensity: Double) {
         let a = phase * 2.0 * .pi
-        let cx: CGFloat = 12.0
-        let cy: CGFloat = 10.0
+        let cx: CGFloat = 13.0
         let pulse = CGFloat(0.5 + 0.5 * sin(a))
-        let floatY = CGFloat(sin(a)) * 0.45
+        let floatY = CGFloat(sin(a)) * 0.35
 
         let glowColor: CGColor
         let coreColor: CGColor
-        let accentColor: CGColor
+        let crownAccent: CGColor
         if intensity >= 0.7 {
-            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 0.85).cgColor
-            coreColor = NSColor(red: 1.0, green: 0.92, blue: 0.92, alpha: 1.0).cgColor
-            accentColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 1.0).cgColor
+            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 0.90).cgColor
+            coreColor = NSColor(red: 1.0, green: 0.93, blue: 0.93, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.96, green: 0.22, blue: 0.26, alpha: 1.0).cgColor
         } else if intensity >= 0.35 {
-            glowColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 0.78).cgColor
-            coreColor = NSColor(red: 0.99, green: 0.95, blue: 0.84, alpha: 1.0).cgColor
-            accentColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 1.0).cgColor
+            glowColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 0.80).cgColor
+            coreColor = NSColor(red: 0.99, green: 0.96, blue: 0.86, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.94, green: 0.78, blue: 0.38, alpha: 1.0).cgColor
         } else {
-            glowColor = NSColor(red: 0.76, green: 0.84, blue: 0.96, alpha: 0.55).cgColor
-            coreColor = NSColor(red: 0.96, green: 0.97, blue: 0.99, alpha: 1.0).cgColor
-            accentColor = NSColor(red: 0.82, green: 0.88, blue: 0.96, alpha: 1.0).cgColor
+            glowColor = NSColor(red: 0.78, green: 0.85, blue: 0.96, alpha: 0.55).cgColor
+            coreColor = NSColor(red: 0.97, green: 0.98, blue: 1.0, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.97, green: 0.98, blue: 1.0, alpha: 1.0).cgColor
         }
 
         ctx.saveGState()
         ctx.translateBy(x: 0, y: floatY)
 
-        let ringPhase = CGFloat(phase)
-        let ringR = 2.2 + ringPhase * 7.6
-        let ringAlpha = (1.0 - ringPhase) * (0.28 + CGFloat(intensity) * 0.45)
-        ctx.setStrokeColor(accentColor.copy(alpha: ringAlpha) ?? accentColor)
-        ctx.setLineWidth(0.55)
-        ctx.strokeEllipse(in: CGRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
+        ctx.saveGState()
+        ctx.setFillColor(glowColor.copy(alpha: 0.12 + pulse * 0.22) ?? glowColor)
+        let auraR = 3.2 + pulse * 1.4
+        ctx.fillEllipse(in: CGRect(x: cx - auraR, y: 10.6 - auraR, width: auraR * 2, height: auraR * 2))
+        ctx.restoreGState()
 
-        let sigil = CGMutablePath()
-        sigil.move(to: CGPoint(x: cx, y: 1.4))
-        sigil.addLine(to: CGPoint(x: cx, y: 18.6))
+        let logo = CGMutablePath()
+        let archCenterY: CGFloat = 10.6
+        let archR: CGFloat = 2.65
+
+        logo.move(to: CGPoint(x: cx - archR, y: 1.1))
+        logo.addLine(to: CGPoint(x: cx - archR, y: archCenterY))
+        logo.addArc(center: CGPoint(x: cx, y: archCenterY), radius: archR, startAngle: .pi, endAngle: 0, clockwise: true)
+        logo.addLine(to: CGPoint(x: cx + archR, y: 1.1))
 
         for side in [-1.0, 1.0] as [CGFloat] {
-            sigil.move(to: CGPoint(x: cx + side * 5.6, y: 16.4))
-            sigil.addQuadCurve(to: CGPoint(x: cx + side * 5.6, y: 3.6), control: CGPoint(x: cx + side * 9.8, y: cy))
+            let peakX = cx + side * 4.1
+            let peakY: CGFloat = 18.2
+            let tipX = cx + side * 10.8
+            let tipY: CGFloat = 11.4
 
-            sigil.move(to: CGPoint(x: cx, y: 17.4))
-            sigil.addLine(to: CGPoint(x: cx + side * 4.2, y: 14.2))
-            sigil.addLine(to: CGPoint(x: cx + side * 2.4, y: 12.6))
+            func roofY(atDx dx: CGFloat) -> CGFloat {
+                let t = (dx - 4.1) / (10.8 - 4.1)
+                return peakY + t * (tipY - peakY)
+            }
 
-            let d: CGFloat = 1.0 + pulse * 0.07
-            sigil.move(to: CGPoint(x: cx, y: cy + 3.8 * d))
-            sigil.addLine(to: CGPoint(x: cx + side * 4.0 * d, y: cy))
-            sigil.addLine(to: CGPoint(x: cx, y: cy - 3.8 * d))
+            logo.move(to: CGPoint(x: peakX, y: peakY))
+            logo.addLine(to: CGPoint(x: tipX, y: tipY))
 
-            sigil.move(to: CGPoint(x: cx + side * 4.0 * d, y: cy))
-            sigil.addLine(to: CGPoint(x: cx + side * 7.6, y: cy))
+            logo.move(to: CGPoint(x: peakX, y: peakY))
+            logo.addLine(to: CGPoint(x: peakX, y: 3.0))
 
-            sigil.move(to: CGPoint(x: cx, y: 2.6))
-            sigil.addLine(to: CGPoint(x: cx + side * 4.0, y: 5.8))
+            let midX = cx + side * 5.65
+            logo.move(to: CGPoint(x: midX, y: roofY(atDx: 5.65)))
+            logo.addLine(to: CGPoint(x: midX, y: 5.4))
+
+            let outX = cx + side * 7.25
+            logo.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25)))
+            logo.addLine(to: CGPoint(x: outX, y: 1.6))
+
+            logo.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25) - 0.1))
+            logo.addLine(to: CGPoint(x: cx - side * 4.1, y: 3.0))
         }
 
         ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 2.0 + pulse * 2.5, color: glowColor)
+        ctx.setShadow(offset: .zero, blur: 1.6 + pulse * 2.2, color: glowColor)
         ctx.setStrokeColor(coreColor)
-        ctx.setLineWidth(0.95)
-        ctx.setLineCap(.round)
+        ctx.setLineWidth(1.05)
+        ctx.setLineCap(.butt)
         ctx.setLineJoin(.miter)
-        ctx.addPath(sigil)
+        ctx.addPath(logo)
         ctx.strokePath()
         ctx.restoreGState()
 
-        let dotR = 0.75 + pulse * 0.45
+        let spikeAnglesDeg: [CGFloat] = [-38, -19, 0, 19, 38]
+        let spikeLengths: [CGFloat]   = [2.1, 2.9, 4.1, 2.9, 2.1]
+        let flare = 1.0 + pulse * (0.14 + CGFloat(intensity) * 0.22)
+
         ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 2.2, color: accentColor)
-        ctx.setFillColor(intensity >= 0.35 ? accentColor : coreColor)
-        ctx.fillEllipse(in: CGRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
+        ctx.setShadow(offset: .zero, blur: 2.0 + pulse * 2.8, color: glowColor)
+        ctx.setFillColor(intensity >= 0.35 ? crownAccent : coreColor)
+
+        for (deg, baseLen) in zip(spikeAnglesDeg, spikeLengths) {
+            let rad = (90.0 - deg) * .pi / 180.0
+            let perp = rad + .pi / 2.0
+            let baseR = archR + 0.15
+            let tipR = baseR + baseLen * flare
+            let halfW: CGFloat = (deg == 0) ? 0.52 : 0.44
+
+            let bx = cx + cos(rad) * baseR
+            let by = archCenterY + sin(rad) * baseR
+            let tx = cx + cos(rad) * tipR
+            let ty = archCenterY + sin(rad) * tipR
+
+            let spike = CGMutablePath()
+            spike.move(to: CGPoint(x: bx + cos(perp) * halfW, y: by + sin(perp) * halfW))
+            spike.addLine(to: CGPoint(x: tx, y: ty))
+            spike.addLine(to: CGPoint(x: bx - cos(perp) * halfW, y: by - sin(perp) * halfW))
+            spike.closeSubpath()
+            ctx.addPath(spike)
+            ctx.fillPath()
+        }
         ctx.restoreGState()
 
         ctx.restoreGState()
