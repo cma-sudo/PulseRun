@@ -29,6 +29,7 @@ enum CompanionKind: String, CaseIterable, Identifiable {
     case khn = "Khn"
     case klek = "Klek"
     case duo = "Duo"
+    case sleepToken = "Sleep Token"
     case cat = "Cat"
     case dog = "Dog"
     case runner = "Runner"
@@ -37,7 +38,7 @@ enum CompanionKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var isBand: Bool {
-        self == .khn || self == .klek || self == .duo
+        self == .khn || self == .klek || self == .duo || self == .sleepToken
     }
 }
 
@@ -61,17 +62,122 @@ final class CompanionSprites {
 
     private var cache: [CompanionKind: [NSImage]] = [:]
     private var sleepCache: [CompanionKind: NSImage] = [:]
+    private var sigilTiers: [[NSImage]] = []
 
     private init() {
         for kind in CompanionKind.allCases {
-            let frameCount = kind.isBand ? 24 : 8
-            cache[kind] = (0..<frameCount).map { renderFrame(kind: kind, phase: Double($0) / Double(frameCount), sleeping: false) }
-            sleepCache[kind] = renderFrame(kind: kind, phase: 0.0, sleeping: true)
+            if kind == .sleepToken {
+                let intensities: [Double] = [0.15, 0.50, 0.85]
+                sigilTiers = intensities.map { inten in
+                    (0..<24).map { renderSleepTokenFrame(phase: Double($0) / 24.0, intensity: inten) }
+                }
+                cache[kind] = sigilTiers[0]
+                sleepCache[kind] = sigilTiers[0][0]
+            } else {
+                let frameCount = kind.isBand ? 24 : 8
+                cache[kind] = (0..<frameCount).map { renderFrame(kind: kind, phase: Double($0) / Double(frameCount), sleeping: false) }
+                sleepCache[kind] = renderFrame(kind: kind, phase: 0.0, sleeping: true)
+            }
         }
     }
 
-    func frames(for kind: CompanionKind) -> [NSImage] {
-        cache[kind] ?? []
+    func frames(for kind: CompanionKind, cpuPercent: Double = 0) -> [NSImage] {
+        if kind == .sleepToken, sigilTiers.count == 3 {
+            if cpuPercent >= 65 { return sigilTiers[2] }
+            if cpuPercent >= 30 { return sigilTiers[1] }
+            return sigilTiers[0]
+        }
+        return cache[kind] ?? []
+    }
+
+    private func renderSleepTokenFrame(phase: Double, intensity: Double) -> NSImage {
+        let img = NSImage(size: NSSize(width: 24, height: 20), flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setAllowsAntialiasing(true)
+            ctx.setShouldAntialias(true)
+            Self.drawSleepTokenSigil(ctx: ctx, phase: phase, intensity: intensity)
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }
+
+    static func drawSleepTokenSigil(ctx: CGContext, phase: Double, intensity: Double) {
+        let a = phase * 2.0 * .pi
+        let cx: CGFloat = 12.0
+        let cy: CGFloat = 10.0
+        let pulse = CGFloat(0.5 + 0.5 * sin(a))
+        let floatY = CGFloat(sin(a)) * 0.45
+
+        let glowColor: CGColor
+        let coreColor: CGColor
+        let accentColor: CGColor
+        if intensity >= 0.7 {
+            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 0.85).cgColor
+            coreColor = NSColor(red: 1.0, green: 0.92, blue: 0.92, alpha: 1.0).cgColor
+            accentColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 1.0).cgColor
+        } else if intensity >= 0.35 {
+            glowColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 0.78).cgColor
+            coreColor = NSColor(red: 0.99, green: 0.95, blue: 0.84, alpha: 1.0).cgColor
+            accentColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 1.0).cgColor
+        } else {
+            glowColor = NSColor(red: 0.76, green: 0.84, blue: 0.96, alpha: 0.55).cgColor
+            coreColor = NSColor(red: 0.96, green: 0.97, blue: 0.99, alpha: 1.0).cgColor
+            accentColor = NSColor(red: 0.82, green: 0.88, blue: 0.96, alpha: 1.0).cgColor
+        }
+
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: floatY)
+
+        let ringPhase = CGFloat(phase)
+        let ringR = 2.2 + ringPhase * 7.6
+        let ringAlpha = (1.0 - ringPhase) * (0.28 + CGFloat(intensity) * 0.45)
+        ctx.setStrokeColor(accentColor.copy(alpha: ringAlpha) ?? accentColor)
+        ctx.setLineWidth(0.55)
+        ctx.strokeEllipse(in: CGRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
+
+        let sigil = CGMutablePath()
+        sigil.move(to: CGPoint(x: cx, y: 1.4))
+        sigil.addLine(to: CGPoint(x: cx, y: 18.6))
+
+        for side in [-1.0, 1.0] as [CGFloat] {
+            sigil.move(to: CGPoint(x: cx + side * 5.6, y: 16.4))
+            sigil.addQuadCurve(to: CGPoint(x: cx + side * 5.6, y: 3.6), control: CGPoint(x: cx + side * 9.8, y: cy))
+
+            sigil.move(to: CGPoint(x: cx, y: 17.4))
+            sigil.addLine(to: CGPoint(x: cx + side * 4.2, y: 14.2))
+            sigil.addLine(to: CGPoint(x: cx + side * 2.4, y: 12.6))
+
+            let d: CGFloat = 1.0 + pulse * 0.07
+            sigil.move(to: CGPoint(x: cx, y: cy + 3.8 * d))
+            sigil.addLine(to: CGPoint(x: cx + side * 4.0 * d, y: cy))
+            sigil.addLine(to: CGPoint(x: cx, y: cy - 3.8 * d))
+
+            sigil.move(to: CGPoint(x: cx + side * 4.0 * d, y: cy))
+            sigil.addLine(to: CGPoint(x: cx + side * 7.6, y: cy))
+
+            sigil.move(to: CGPoint(x: cx, y: 2.6))
+            sigil.addLine(to: CGPoint(x: cx + side * 4.0, y: 5.8))
+        }
+
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 2.0 + pulse * 2.5, color: glowColor)
+        ctx.setStrokeColor(coreColor)
+        ctx.setLineWidth(0.95)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.miter)
+        ctx.addPath(sigil)
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        let dotR = 0.75 + pulse * 0.45
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 2.2, color: accentColor)
+        ctx.setFillColor(intensity >= 0.35 ? accentColor : coreColor)
+        ctx.fillEllipse(in: CGRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
+        ctx.restoreGState()
+
+        ctx.restoreGState()
     }
 
     func sleepFrame(for kind: CompanionKind) -> NSImage {
@@ -85,6 +191,7 @@ final class CompanionSprites {
         case .khn:  ptW = 29; ptH = 20
         case .klek: ptW = 26; ptH = 20
         case .duo:  ptW = 55; ptH = 20
+        case .sleepToken: ptW = 24; ptH = 20
         default:    ptW = 24; ptH = 18
         }
         let img = NSImage(size: NSSize(width: ptW, height: ptH), flipped: false) { _ in
@@ -107,6 +214,8 @@ final class CompanionSprites {
                 ctx.translateBy(x: 29.0, y: 0)
                 Self.drawKlek(ctx: ctx, phase: phase, sleeping: sleeping)
                 ctx.restoreGState()
+            case .sleepToken:
+                Self.drawSleepTokenSigil(ctx: ctx, phase: phase, intensity: 0.15)
             case .cat:
                 Self.drawCat(ctx: ctx, phase: phase, sleeping: sleeping)
             case .dog:
@@ -953,6 +1062,12 @@ final class PulseStore: ObservableObject {
 
     var paceLabel: String {
         switch companion {
+        case .sleepToken:
+            if cpuPercent < 3.5 { return "Worship · Silence" }
+            if cpuPercent < 18 { return "Alkaline · Calm pulse" }
+            if cpuPercent < 45 { return "The Summoning · Rising" }
+            if cpuPercent < 75 { return "Vore · Breakdown!" }
+            return "Take Me Back To Eden!"
         case .khn:
             if cpuPercent < 3.5 { return "Microtonal tuning" }
             if cpuPercent < 18 { return "Hypnotic loop (4/4)" }
@@ -1170,7 +1285,7 @@ struct PulsePopoverView: View {
     }
 
     private var companionSelector: some View {
-        let bandKinds: [CompanionKind] = [.khn, .klek, .duo]
+        let bandKinds: [CompanionKind] = [.khn, .klek, .duo, .sleepToken]
         let classicKinds: [CompanionKind] = [.cat, .dog, .runner, .car]
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -1209,7 +1324,7 @@ struct PulsePopoverView: View {
         return Button {
             store.companion = kind
         } label: {
-            Text(kind == .duo ? "Duo Live" : kind.rawValue)
+            Text(kind == .duo ? "Duo Live" : (kind == .sleepToken ? "Sigil ST" : kind.rawValue))
                 .font(.system(size: 10.5, weight: active ? .semibold : .regular))
                 .foregroundColor(active ? (accent ? .white : CockpitTheme.bg) : CockpitTheme.inkSecondary)
                 .frame(maxWidth: .infinity)
@@ -1439,7 +1554,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let interval = currentFrameInterval()
         animTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             guard let self = self else { return }
-            let count = max(1, CompanionSprites.shared.frames(for: self.store.companion).count)
+            let count = max(1, CompanionSprites.shared.frames(for: self.store.companion, cpuPercent: self.store.cpuPercent).count)
             self.frameIndex = (self.frameIndex + 1) % count
             self.renderStatusFrame()
             self.scheduleNextFrame()
@@ -1454,7 +1569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if sleeping {
             button.image = sprites.sleepFrame(for: store.companion)
         } else {
-            let frames = sprites.frames(for: store.companion)
+            let frames = sprites.frames(for: store.companion, cpuPercent: store.cpuPercent)
             if !frames.isEmpty {
                 button.image = frames[frameIndex % frames.count]
             }

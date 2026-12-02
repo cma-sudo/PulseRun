@@ -29,8 +29,9 @@ All sprites are procedurally rendered in Retina vector CoreGraphics at startup (
 
 ## Features
 
-- **7 Switchable Menu Bar Companions**:
-  - **Khn**, **Klek**, and **Duo Live** — smooth 24-frame rhythmic drumming & double-neck guitar animations *(unofficial fan-art tribute to the Québec math-rock duo **Angine de Poitrine**)*
+- **8 Switchable Menu Bar Companions**:
+  - **Khn**, **Klek**, and **Duo Live** — smooth 24-frame rhythmic drumming & double-neck guitar animations *(unofficial fan-art tribute to **Angine de Poitrine**)*
+  - **Sigil ST** — pulsing geometric rune sigil with expanding aura shifting from silver → gold → crimson as CPU climbs *(unofficial fan-art tribute to **Sleep Token**)*
   - **Cat** *(curls up and naps with a `z` below 3.5% CPU)*
   - **Dog**
   - **Runner**
@@ -74,7 +75,7 @@ To only build into `./dist/PulseRun.app` without installing:
 
 ## Credits & Tribute
 
-The **Khn**, **Klek**, and **Duo Live** menu bar animations are an unofficial, non-commercial fan-art tribute inspired by the incredible live energy and visual universe of **[Angine de Poitrine](https://en.wikipedia.org/wiki/Angine_de_Poitrine_(band))**. Go listen to them!
+The **Khn**, **Klek**, **Duo Live**, and **Sigil ST** menu bar animations are unofficial, non-commercial fan-art tributes inspired by the visual universes of **[Angine de Poitrine](https://en.wikipedia.org/wiki/Angine_de_Poitrine_(band))** and **Sleep Token**. Go listen to them!
 
 ---
 
