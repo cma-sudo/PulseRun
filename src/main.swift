@@ -62,17 +62,16 @@ final class CompanionSprites {
 
     private var cache: [CompanionKind: [NSImage]] = [:]
     private var sleepCache: [CompanionKind: NSImage] = [:]
-    private var sigilTiers: [[NSImage]] = []
+    private var sigilPalettes: [[NSImage]] = []
 
     private init() {
         for kind in CompanionKind.allCases {
             if kind == .sleepToken {
-                let intensities: [Double] = [0.15, 0.50, 0.85]
-                sigilTiers = intensities.map { inten in
-                    (0..<36).map { renderSleepTokenFrame(phase: Double($0) / 36.0, intensity: inten) }
+                sigilPalettes = (0..<5).map { paletteIdx in
+                    (0..<48).map { renderSleepTokenFrame(phase: Double($0) / 48.0, paletteIndex: paletteIdx) }
                 }
-                cache[kind] = sigilTiers[0]
-                sleepCache[kind] = sigilTiers[0][28]
+                cache[kind] = sigilPalettes[0]
+                sleepCache[kind] = sigilPalettes[0][36]
             } else {
                 let frameCount = kind.isBand ? 24 : 8
                 cache[kind] = (0..<frameCount).map { renderFrame(kind: kind, phase: Double($0) / Double(frameCount), sleeping: false) }
@@ -81,28 +80,27 @@ final class CompanionSprites {
         }
     }
 
-    func frames(for kind: CompanionKind, cpuPercent: Double = 0) -> [NSImage] {
-        if kind == .sleepToken, sigilTiers.count == 3 {
-            if cpuPercent >= 65 { return sigilTiers[2] }
-            if cpuPercent >= 30 { return sigilTiers[1] }
-            return sigilTiers[0]
+    func frames(for kind: CompanionKind, cpuPercent: Double = 0, cycleIndex: Int = 0) -> [NSImage] {
+        if kind == .sleepToken, sigilPalettes.count == 5 {
+            if cpuPercent >= 70 { return sigilPalettes[4] }
+            return sigilPalettes[cycleIndex % sigilPalettes.count]
         }
         return cache[kind] ?? []
     }
 
-    private func renderSleepTokenFrame(phase: Double, intensity: Double) -> NSImage {
+    private func renderSleepTokenFrame(phase: Double, paletteIndex: Int) -> NSImage {
         let img = NSImage(size: NSSize(width: 26, height: 20), flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setAllowsAntialiasing(true)
             ctx.setShouldAntialias(true)
-            Self.drawSleepTokenSigil(ctx: ctx, phase: phase, intensity: intensity)
+            Self.drawSleepTokenSigil(ctx: ctx, phase: phase, paletteIndex: paletteIndex)
             return true
         }
         img.isTemplate = false
         return img
     }
 
-    static func drawSleepTokenSigil(ctx: CGContext, phase: Double, intensity: Double) {
+    static func drawSleepTokenSigil(ctx: CGContext, phase: Double, paletteIndex: Int) {
         let cx: CGFloat = 13.0
         let archCenterY: CGFloat = 10.6
         let archR: CGFloat = 2.65
@@ -110,29 +108,38 @@ final class CompanionSprites {
         let glowColor: CGColor
         let coreColor: CGColor
         let crownAccent: CGColor
-        if intensity >= 0.7 {
-            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 0.92).cgColor
-            coreColor = NSColor(red: 1.0, green: 0.93, blue: 0.93, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.96, green: 0.22, blue: 0.26, alpha: 1.0).cgColor
-        } else if intensity >= 0.35 {
-            glowColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 0.85).cgColor
-            coreColor = NSColor(red: 0.99, green: 0.96, blue: 0.86, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.94, green: 0.78, blue: 0.38, alpha: 1.0).cgColor
-        } else {
+        switch paletteIndex % 5 {
+        case 0: // Lunar silver
             glowColor = NSColor(red: 0.78, green: 0.85, blue: 0.96, alpha: 0.65).cgColor
-            coreColor = NSColor(red: 0.97, green: 0.98, blue: 1.0, alpha: 1.0).cgColor
-            crownAccent = NSColor(red: 0.97, green: 0.98, blue: 1.0, alpha: 1.0).cgColor
+            coreColor = NSColor(red: 0.96, green: 0.97, blue: 1.00, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.88, green: 0.92, blue: 0.99, alpha: 1.0).cgColor
+        case 1: // Abyssal cyan
+            glowColor = NSColor(red: 0.28, green: 0.80, blue: 0.92, alpha: 0.82).cgColor
+            coreColor = NSColor(red: 0.88, green: 0.98, blue: 1.00, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.36, green: 0.88, blue: 0.98, alpha: 1.0).cgColor
+        case 2: // Warm gold
+            glowColor = NSColor(red: 0.92, green: 0.74, blue: 0.32, alpha: 0.85).cgColor
+            coreColor = NSColor(red: 1.00, green: 0.96, blue: 0.86, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.96, green: 0.80, blue: 0.38, alpha: 1.0).cgColor
+        case 3: // Emerald & gold
+            glowColor = NSColor(red: 0.20, green: 0.78, blue: 0.54, alpha: 0.82).cgColor
+            coreColor = NSColor(red: 0.88, green: 0.99, blue: 0.93, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.94, green: 0.78, blue: 0.36, alpha: 1.0).cgColor
+        default: // Ritual crimson
+            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.22, alpha: 0.90).cgColor
+            coreColor = NSColor(red: 1.00, green: 0.92, blue: 0.93, alpha: 1.0).cgColor
+            crownAccent = NSColor(red: 0.96, green: 0.24, blue: 0.30, alpha: 1.0).cgColor
         }
 
         func seg(_ start: Double, _ end: Double) -> CGFloat {
             if phase <= start { return 0 }
             if phase >= end { return 1 }
             let u = (phase - start) / (end - start)
-            return CGFloat(u * u * (3.0 - 2.0 * u))
+            return CGFloat(u * u * u * (u * (u * 6.0 - 15.0) + 10.0))
         }
 
-        let fadeAlpha: CGFloat = phase > 0.88 ? CGFloat(max(0.0, 1.0 - (phase - 0.88) / 0.12)) : 1.0
-        let holdGlow: CGFloat = (phase >= 0.76 && phase <= 0.90) ? CGFloat(sin(((phase - 0.76) / 0.14) * .pi)) : 0.0
+        let fadeAlpha: CGFloat = phase > 0.84 ? CGFloat(max(0.0, 1.0 - (phase - 0.84) / 0.16)) : 1.0
+        let holdGlow: CGFloat = (phase >= 0.68 && phase <= 0.86) ? CGFloat(sin(((phase - 0.68) / 0.18) * .pi)) : 0.0
 
         func roofY(atDx dx: CGFloat) -> CGFloat {
             let t = (dx - 4.1) / (10.8 - 4.1)
@@ -145,7 +152,6 @@ final class CompanionSprites {
             path.addLine(to: CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t))
         }
 
-        // Subtle permanent ghost imprint
         let ghost = CGMutablePath()
         ghost.move(to: CGPoint(x: cx - archR, y: 1.1))
         ghost.addLine(to: CGPoint(x: cx - archR, y: archCenterY))
@@ -162,7 +168,7 @@ final class CompanionSprites {
             ghost.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25) - 0.1)); ghost.addLine(to: CGPoint(x: cx - side * 4.1, y: 3.0))
         }
         ctx.saveGState()
-        ctx.setStrokeColor(coreColor.copy(alpha: 0.13) ?? coreColor)
+        ctx.setStrokeColor(coreColor.copy(alpha: 0.14) ?? coreColor)
         ctx.setLineWidth(0.95)
         ctx.addPath(ghost)
         ctx.strokePath()
@@ -174,8 +180,8 @@ final class CompanionSprites {
         ctx.setAlpha(fadeAlpha)
 
         let drawn = CGMutablePath()
-        let pLegs = seg(0.00, 0.13)
-        let pArch = seg(0.11, 0.23)
+        let pLegs = seg(0.00, 0.14)
+        let pArch = seg(0.10, 0.24)
         for side in [-1.0, 1.0] as [CGFloat] {
             addLine(drawn, from: CGPoint(x: cx + side * archR, y: 1.1), to: CGPoint(x: cx + side * archR, y: archCenterY), progress: pLegs)
         }
@@ -187,11 +193,11 @@ final class CompanionSprites {
             drawn.addArc(center: CGPoint(x: cx, y: archCenterY), radius: archR, startAngle: 0, endAngle: halfSweep, clockwise: false)
         }
 
-        let pX = seg(0.34, 0.50)
-        let pRoof = seg(0.48, 0.62)
-        let pInner = seg(0.58, 0.70)
-        let pMid = seg(0.62, 0.73)
-        let pOuter = seg(0.65, 0.77)
+        let pX = seg(0.30, 0.48)
+        let pRoof = seg(0.42, 0.58)
+        let pInner = seg(0.50, 0.64)
+        let pMid = seg(0.54, 0.67)
+        let pOuter = seg(0.58, 0.70)
 
         for side in [-1.0, 1.0] as [CGFloat] {
             let peakX = cx + side * 4.1
@@ -206,7 +212,7 @@ final class CompanionSprites {
         }
 
         ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 1.6 + holdGlow * 3.0, color: glowColor)
+        ctx.setShadow(offset: .zero, blur: 1.8 + holdGlow * 2.8, color: glowColor)
         ctx.setStrokeColor(coreColor)
         ctx.setLineWidth(1.05)
         ctx.setLineCap(.butt)
@@ -216,16 +222,16 @@ final class CompanionSprites {
         ctx.restoreGState()
 
         let spikes: [(deg: CGFloat, len: CGFloat, start: Double, end: Double)] = [
-            (0,   4.1, 0.21, 0.30),
-            (-19, 2.9, 0.25, 0.33),
-            (19,  2.9, 0.25, 0.33),
-            (-38, 2.1, 0.29, 0.37),
-            (38,  2.1, 0.29, 0.37)
+            (0,   4.1, 0.20, 0.30),
+            (-19, 2.9, 0.24, 0.34),
+            (19,  2.9, 0.24, 0.34),
+            (-38, 2.1, 0.28, 0.38),
+            (38,  2.1, 0.28, 0.38)
         ]
 
         ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 1.8 + holdGlow * 3.2, color: glowColor)
-        ctx.setFillColor(intensity >= 0.35 ? crownAccent : coreColor)
+        ctx.setShadow(offset: .zero, blur: 2.0 + holdGlow * 3.0, color: glowColor)
+        ctx.setFillColor(crownAccent)
 
         for s in spikes {
             let p = seg(s.start, s.end)
@@ -233,7 +239,7 @@ final class CompanionSprites {
             let rad = (90.0 - s.deg) * .pi / 180.0
             let perp = rad + .pi / 2.0
             let baseR = archR + 0.15
-            let tipR = baseR + s.len * p * (1.0 + holdGlow * 0.18)
+            let tipR = baseR + s.len * p * (1.0 + holdGlow * 0.14)
             let halfW: CGFloat = (s.deg == 0) ? 0.52 : 0.44
 
             let bx = cx + cos(rad) * baseR
@@ -253,8 +259,8 @@ final class CompanionSprites {
 
         if holdGlow > 0.05 {
             ctx.saveGState()
-            ctx.setFillColor(glowColor.copy(alpha: holdGlow * 0.28) ?? glowColor)
-            let r = 3.5 + holdGlow * 2.0
+            ctx.setFillColor(glowColor.copy(alpha: holdGlow * 0.26) ?? glowColor)
+            let r = 3.6 + holdGlow * 1.8
             ctx.fillEllipse(in: CGRect(x: cx - r, y: archCenterY - r, width: r * 2, height: r * 2))
             ctx.restoreGState()
         }
@@ -297,7 +303,7 @@ final class CompanionSprites {
                 Self.drawKlek(ctx: ctx, phase: phase, sleeping: sleeping)
                 ctx.restoreGState()
             case .sleepToken:
-                Self.drawSleepTokenSigil(ctx: ctx, phase: phase, intensity: 0.15)
+                Self.drawSleepTokenSigil(ctx: ctx, phase: phase, paletteIndex: 0)
             case .cat:
                 Self.drawCat(ctx: ctx, phase: phase, sleeping: sleeping)
             case .dog:
@@ -1581,6 +1587,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var store: PulseStore!
     private var animTimer: Timer?
     private var frameIndex = 0
+    private var cycleIndex = 0
     private var globalClickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -1617,6 +1624,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func currentFrameInterval() -> TimeInterval {
         let cpu = store.cpuPercent
+        if store.companion == .sleepToken {
+            if cpu < 5.0  { return 0.140 }
+            if cpu < 18.0 { return 0.105 }
+            if cpu < 40.0 { return 0.075 }
+            if cpu < 70.0 { return 0.052 }
+            return 0.036
+        }
         if store.companion.isBand {
             if cpu < 3.5 { return 0.14 }
             if cpu < 15.0 { return 0.068 }
@@ -1636,8 +1650,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let interval = currentFrameInterval()
         animTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             guard let self = self else { return }
-            let count = max(1, CompanionSprites.shared.frames(for: self.store.companion, cpuPercent: self.store.cpuPercent).count)
-            self.frameIndex = (self.frameIndex + 1) % count
+            let count = max(1, CompanionSprites.shared.frames(for: self.store.companion, cpuPercent: self.store.cpuPercent, cycleIndex: self.cycleIndex).count)
+            let next = self.frameIndex + 1
+            if next >= count {
+                self.frameIndex = 0
+                self.cycleIndex = (self.cycleIndex + 1) % 5
+            } else {
+                self.frameIndex = next
+            }
             self.renderStatusFrame()
             self.scheduleNextFrame()
         }
@@ -1651,7 +1671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if sleeping {
             button.image = sprites.sleepFrame(for: store.companion)
         } else {
-            let frames = sprites.frames(for: store.companion, cpuPercent: store.cpuPercent)
+            let frames = sprites.frames(for: store.companion, cpuPercent: store.cpuPercent, cycleIndex: cycleIndex)
             if !frames.isEmpty {
                 button.image = frames[frameIndex % frames.count]
             }
