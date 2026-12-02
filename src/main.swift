@@ -69,10 +69,10 @@ final class CompanionSprites {
             if kind == .sleepToken {
                 let intensities: [Double] = [0.15, 0.50, 0.85]
                 sigilTiers = intensities.map { inten in
-                    (0..<24).map { renderSleepTokenFrame(phase: Double($0) / 24.0, intensity: inten) }
+                    (0..<36).map { renderSleepTokenFrame(phase: Double($0) / 36.0, intensity: inten) }
                 }
                 cache[kind] = sigilTiers[0]
-                sleepCache[kind] = sigilTiers[0][0]
+                sleepCache[kind] = sigilTiers[0][28]
             } else {
                 let frameCount = kind.isBand ? 24 : 8
                 cache[kind] = (0..<frameCount).map { renderFrame(kind: kind, phase: Double($0) / Double(frameCount), sleeping: false) }
@@ -103,99 +103,138 @@ final class CompanionSprites {
     }
 
     static func drawSleepTokenSigil(ctx: CGContext, phase: Double, intensity: Double) {
-        let a = phase * 2.0 * .pi
         let cx: CGFloat = 13.0
-        let pulse = CGFloat(0.5 + 0.5 * sin(a))
-        let floatY = CGFloat(sin(a)) * 0.35
+        let archCenterY: CGFloat = 10.6
+        let archR: CGFloat = 2.65
 
         let glowColor: CGColor
         let coreColor: CGColor
         let crownAccent: CGColor
         if intensity >= 0.7 {
-            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 0.90).cgColor
+            glowColor = NSColor(red: 0.94, green: 0.14, blue: 0.20, alpha: 0.92).cgColor
             coreColor = NSColor(red: 1.0, green: 0.93, blue: 0.93, alpha: 1.0).cgColor
             crownAccent = NSColor(red: 0.96, green: 0.22, blue: 0.26, alpha: 1.0).cgColor
         } else if intensity >= 0.35 {
-            glowColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 0.80).cgColor
+            glowColor = NSColor(red: 0.90, green: 0.74, blue: 0.34, alpha: 0.85).cgColor
             coreColor = NSColor(red: 0.99, green: 0.96, blue: 0.86, alpha: 1.0).cgColor
             crownAccent = NSColor(red: 0.94, green: 0.78, blue: 0.38, alpha: 1.0).cgColor
         } else {
-            glowColor = NSColor(red: 0.78, green: 0.85, blue: 0.96, alpha: 0.55).cgColor
+            glowColor = NSColor(red: 0.78, green: 0.85, blue: 0.96, alpha: 0.65).cgColor
             coreColor = NSColor(red: 0.97, green: 0.98, blue: 1.0, alpha: 1.0).cgColor
             crownAccent = NSColor(red: 0.97, green: 0.98, blue: 1.0, alpha: 1.0).cgColor
         }
 
-        ctx.saveGState()
-        ctx.translateBy(x: 0, y: floatY)
+        func seg(_ start: Double, _ end: Double) -> CGFloat {
+            if phase <= start { return 0 }
+            if phase >= end { return 1 }
+            let u = (phase - start) / (end - start)
+            return CGFloat(u * u * (3.0 - 2.0 * u))
+        }
 
+        let fadeAlpha: CGFloat = phase > 0.88 ? CGFloat(max(0.0, 1.0 - (phase - 0.88) / 0.12)) : 1.0
+        let holdGlow: CGFloat = (phase >= 0.76 && phase <= 0.90) ? CGFloat(sin(((phase - 0.76) / 0.14) * .pi)) : 0.0
+
+        func roofY(atDx dx: CGFloat) -> CGFloat {
+            let t = (dx - 4.1) / (10.8 - 4.1)
+            return 18.2 + t * (11.4 - 18.2)
+        }
+
+        func addLine(_ path: CGMutablePath, from p0: CGPoint, to p1: CGPoint, progress t: CGFloat) {
+            guard t > 0 else { return }
+            path.move(to: p0)
+            path.addLine(to: CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t))
+        }
+
+        // Subtle permanent ghost imprint
+        let ghost = CGMutablePath()
+        ghost.move(to: CGPoint(x: cx - archR, y: 1.1))
+        ghost.addLine(to: CGPoint(x: cx - archR, y: archCenterY))
+        ghost.addArc(center: CGPoint(x: cx, y: archCenterY), radius: archR, startAngle: .pi, endAngle: 0, clockwise: true)
+        ghost.addLine(to: CGPoint(x: cx + archR, y: 1.1))
+        for side in [-1.0, 1.0] as [CGFloat] {
+            let peakX = cx + side * 4.1
+            let outX = cx + side * 7.25
+            let midX = cx + side * 5.65
+            ghost.move(to: CGPoint(x: peakX, y: 18.2)); ghost.addLine(to: CGPoint(x: cx + side * 10.8, y: 11.4))
+            ghost.move(to: CGPoint(x: peakX, y: 18.2)); ghost.addLine(to: CGPoint(x: peakX, y: 3.0))
+            ghost.move(to: CGPoint(x: midX, y: roofY(atDx: 5.65))); ghost.addLine(to: CGPoint(x: midX, y: 5.4))
+            ghost.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25))); ghost.addLine(to: CGPoint(x: outX, y: 1.6))
+            ghost.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25) - 0.1)); ghost.addLine(to: CGPoint(x: cx - side * 4.1, y: 3.0))
+        }
         ctx.saveGState()
-        ctx.setFillColor(glowColor.copy(alpha: 0.12 + pulse * 0.22) ?? glowColor)
-        let auraR = 3.2 + pulse * 1.4
-        ctx.fillEllipse(in: CGRect(x: cx - auraR, y: 10.6 - auraR, width: auraR * 2, height: auraR * 2))
+        ctx.setStrokeColor(coreColor.copy(alpha: 0.13) ?? coreColor)
+        ctx.setLineWidth(0.95)
+        ctx.addPath(ghost)
+        ctx.strokePath()
         ctx.restoreGState()
 
-        let logo = CGMutablePath()
-        let archCenterY: CGFloat = 10.6
-        let archR: CGFloat = 2.65
+        guard fadeAlpha > 0.01 else { return }
 
-        logo.move(to: CGPoint(x: cx - archR, y: 1.1))
-        logo.addLine(to: CGPoint(x: cx - archR, y: archCenterY))
-        logo.addArc(center: CGPoint(x: cx, y: archCenterY), radius: archR, startAngle: .pi, endAngle: 0, clockwise: true)
-        logo.addLine(to: CGPoint(x: cx + archR, y: 1.1))
+        ctx.saveGState()
+        ctx.setAlpha(fadeAlpha)
+
+        let drawn = CGMutablePath()
+        let pLegs = seg(0.00, 0.13)
+        let pArch = seg(0.11, 0.23)
+        for side in [-1.0, 1.0] as [CGFloat] {
+            addLine(drawn, from: CGPoint(x: cx + side * archR, y: 1.1), to: CGPoint(x: cx + side * archR, y: archCenterY), progress: pLegs)
+        }
+        if pArch > 0 {
+            let halfSweep = (.pi / 2.0) * pArch
+            drawn.move(to: CGPoint(x: cx - archR, y: archCenterY))
+            drawn.addArc(center: CGPoint(x: cx, y: archCenterY), radius: archR, startAngle: .pi, endAngle: .pi - halfSweep, clockwise: true)
+            drawn.move(to: CGPoint(x: cx + archR, y: archCenterY))
+            drawn.addArc(center: CGPoint(x: cx, y: archCenterY), radius: archR, startAngle: 0, endAngle: halfSweep, clockwise: false)
+        }
+
+        let pX = seg(0.34, 0.50)
+        let pRoof = seg(0.48, 0.62)
+        let pInner = seg(0.58, 0.70)
+        let pMid = seg(0.62, 0.73)
+        let pOuter = seg(0.65, 0.77)
 
         for side in [-1.0, 1.0] as [CGFloat] {
             let peakX = cx + side * 4.1
-            let peakY: CGFloat = 18.2
-            let tipX = cx + side * 10.8
-            let tipY: CGFloat = 11.4
-
-            func roofY(atDx dx: CGFloat) -> CGFloat {
-                let t = (dx - 4.1) / (10.8 - 4.1)
-                return peakY + t * (tipY - peakY)
-            }
-
-            logo.move(to: CGPoint(x: peakX, y: peakY))
-            logo.addLine(to: CGPoint(x: tipX, y: tipY))
-
-            logo.move(to: CGPoint(x: peakX, y: peakY))
-            logo.addLine(to: CGPoint(x: peakX, y: 3.0))
-
             let midX = cx + side * 5.65
-            logo.move(to: CGPoint(x: midX, y: roofY(atDx: 5.65)))
-            logo.addLine(to: CGPoint(x: midX, y: 5.4))
-
             let outX = cx + side * 7.25
-            logo.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25)))
-            logo.addLine(to: CGPoint(x: outX, y: 1.6))
 
-            logo.move(to: CGPoint(x: outX, y: roofY(atDx: 7.25) - 0.1))
-            logo.addLine(to: CGPoint(x: cx - side * 4.1, y: 3.0))
+            addLine(drawn, from: CGPoint(x: outX, y: roofY(atDx: 7.25) - 0.1), to: CGPoint(x: cx - side * 4.1, y: 3.0), progress: pX)
+            addLine(drawn, from: CGPoint(x: peakX, y: 18.2), to: CGPoint(x: cx + side * 10.8, y: 11.4), progress: pRoof)
+            addLine(drawn, from: CGPoint(x: peakX, y: 18.2), to: CGPoint(x: peakX, y: 3.0), progress: pInner)
+            addLine(drawn, from: CGPoint(x: midX, y: roofY(atDx: 5.65)), to: CGPoint(x: midX, y: 5.4), progress: pMid)
+            addLine(drawn, from: CGPoint(x: outX, y: roofY(atDx: 7.25)), to: CGPoint(x: outX, y: 1.6), progress: pOuter)
         }
 
         ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 1.6 + pulse * 2.2, color: glowColor)
+        ctx.setShadow(offset: .zero, blur: 1.6 + holdGlow * 3.0, color: glowColor)
         ctx.setStrokeColor(coreColor)
         ctx.setLineWidth(1.05)
         ctx.setLineCap(.butt)
         ctx.setLineJoin(.miter)
-        ctx.addPath(logo)
+        ctx.addPath(drawn)
         ctx.strokePath()
         ctx.restoreGState()
 
-        let spikeAnglesDeg: [CGFloat] = [-38, -19, 0, 19, 38]
-        let spikeLengths: [CGFloat]   = [2.1, 2.9, 4.1, 2.9, 2.1]
-        let flare = 1.0 + pulse * (0.14 + CGFloat(intensity) * 0.22)
+        let spikes: [(deg: CGFloat, len: CGFloat, start: Double, end: Double)] = [
+            (0,   4.1, 0.21, 0.30),
+            (-19, 2.9, 0.25, 0.33),
+            (19,  2.9, 0.25, 0.33),
+            (-38, 2.1, 0.29, 0.37),
+            (38,  2.1, 0.29, 0.37)
+        ]
 
         ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 2.0 + pulse * 2.8, color: glowColor)
+        ctx.setShadow(offset: .zero, blur: 1.8 + holdGlow * 3.2, color: glowColor)
         ctx.setFillColor(intensity >= 0.35 ? crownAccent : coreColor)
 
-        for (deg, baseLen) in zip(spikeAnglesDeg, spikeLengths) {
-            let rad = (90.0 - deg) * .pi / 180.0
+        for s in spikes {
+            let p = seg(s.start, s.end)
+            guard p > 0 else { continue }
+            let rad = (90.0 - s.deg) * .pi / 180.0
             let perp = rad + .pi / 2.0
             let baseR = archR + 0.15
-            let tipR = baseR + baseLen * flare
-            let halfW: CGFloat = (deg == 0) ? 0.52 : 0.44
+            let tipR = baseR + s.len * p * (1.0 + holdGlow * 0.18)
+            let halfW: CGFloat = (s.deg == 0) ? 0.52 : 0.44
 
             let bx = cx + cos(rad) * baseR
             let by = archCenterY + sin(rad) * baseR
@@ -211,6 +250,14 @@ final class CompanionSprites {
             ctx.fillPath()
         }
         ctx.restoreGState()
+
+        if holdGlow > 0.05 {
+            ctx.saveGState()
+            ctx.setFillColor(glowColor.copy(alpha: holdGlow * 0.28) ?? glowColor)
+            let r = 3.5 + holdGlow * 2.0
+            ctx.fillEllipse(in: CGRect(x: cx - r, y: archCenterY - r, width: r * 2, height: r * 2))
+            ctx.restoreGState()
+        }
 
         ctx.restoreGState()
     }
